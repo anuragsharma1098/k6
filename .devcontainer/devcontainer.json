@@ -9,7 +9,11 @@
       "extensions": [
         "ms-vscode.vscode-typescript-next",
         "esbenp.prettier-vscode",
-        "dbaeumer.vscode-eslint"
+        "dbaeumer.vscode-eslint",
+        "github.vscode-github-actions",
+        "cweijan.vscode-office",
+        "redhat.vscode-yaml",
+        "Angular.ng-template"
       ]
     }
   },

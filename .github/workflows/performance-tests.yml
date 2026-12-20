@@ -5,6 +5,16 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      test_suite:
+        description: Test suite to run
+        required: true
+        type: choice
+        options:
+          - smoke
+          - load
+        default: smoke
 
 jobs:
   performance-tests:
@@ -22,15 +32,31 @@ jobs:
         sudo apt-get update
         sudo apt-get install -y k6
 
-    - name: Run smoke tests
+    - name: Run selected test
       env:
-        K6_PROMETHEUS_RW_SERVER_URL: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_SERVER_URL || '' }}
-        K6_PROMETHEUS_RW_USERNAME: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_USERNAME || '' }}
-        K6_PROMETHEUS_RW_PASSWORD: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_PASSWORD || '' }}
-        K6_PROMETHEUS_RW_LABELS: project=k6-repo,environment=ci
+        K6_TEST_SUITE: ${{ github.event_name == 'workflow_dispatch' && inputs.test_suite || 'smoke' }}
+        K6_PROMETHEUS_RW_SERVER_URL: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_SERVER_URL || '' }}
+        K6_PROMETHEUS_RW_USERNAME: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_USERNAME || '' }}
+        K6_PROMETHEUS_RW_PASSWORD: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_PASSWORD || '' }}
+        K6_PROMETHEUS_RW_LABELS: project=k6-repo,environment=ci,test_suite=${{ github.event_name == 'workflow_dispatch' && inputs.test_suite || 'smoke' }}
         K6_PROMETHEUS_RW_TREND_STATS: p(95),p(99)
       run: |
-        args=(run --out json=results/smoke_test_results.json)
+        case "$K6_TEST_SUITE" in
+          smoke)
+            test_script=tests/smoke/smoke_test.js
+            result_file=results/smoke_test_results.json
+            ;;
+          load)
+            test_script=tests/load/load_test.js
+            result_file=results/load_test_results.json
+            ;;
+          *)
+            echo "Unsupported test suite: $K6_TEST_SUITE" >&2
+            exit 1
+            ;;
+        esac
+
+        args=(run --out "json=$result_file")
         if [[ -n "$K6_PROMETHEUS_RW_SERVER_URL" || -n "$K6_PROMETHEUS_RW_USERNAME" || -n "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
           if [[ -z "$K6_PROMETHEUS_RW_SERVER_URL" || -z "$K6_PROMETHEUS_RW_USERNAME" || -z "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
             echo "Configure all three Grafana Cloud Actions secrets, or leave all three unset." >&2
@@ -38,7 +64,7 @@ jobs:
           fi
           args+=(--out experimental-prometheus-rw)
         fi
-        k6 "${args[@]}" tests/smoke/smoke_test.js
+        k6 "${args[@]}" "$test_script"
 
     # - name: Run load tests
     #   run: k6 run --out json=results/load_test_results.json tests/load/load_test.js

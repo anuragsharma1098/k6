@@ -261,16 +261,17 @@ Replace the test path with `tests/load/load_test.js` or another script as needed
 
 ### Stream metrics from GitHub Actions
 
-The performance-test workflow sends smoke-test metrics to Grafana when its repository secrets are configured:
+The performance-test workflow sends metrics to Grafana for pushes to `main` or `develop` and manual runs from those branches when its repository secrets are configured:
 
 1. In GitHub, open **Settings → Secrets and variables → Actions**.
 2. Add these repository secrets using the same values as in `.env`:
    - `K6_PROMETHEUS_RW_SERVER_URL`
    - `K6_PROMETHEUS_RW_USERNAME`
    - `K6_PROMETHEUS_RW_PASSWORD`
-3. Push a commit to `main` or `develop` to trigger the workflow. The smoke-test run will include the remote-write output and continue uploading its JSON result artifact.
+3. Push a commit to `main` or `develop` to trigger the smoke test. The run will include the remote-write output and continue uploading its JSON result artifact.
+4. To choose a test manually, open **Actions → Performance Tests → Run workflow**, select `main` or `develop`, choose `smoke` or `load`, and click **Run workflow**. The workflow must first be merged into the repository's default branch for the manual-run button to appear.
 
-If all three secrets are unset, the workflow runs as before without Grafana output. If only some are set on a push, the smoke-test step fails with a configuration message. Pull-request runs do not receive the Grafana secrets and do not send metrics. The currently enabled workflow step streams the smoke test; add the same output and secret environment to any load or stress steps you enable.
+If all three secrets are unset, the workflow runs without Grafana output. If only some are set on a push or trusted-branch manual run, the test step fails with a configuration message. Pull-request runs do not receive the Grafana secrets and do not send metrics. Automatic runs execute the smoke test; manual runs can select smoke or load.
 
 ### View metrics in Grafana
 

@@ -72,6 +72,14 @@ Open this repository in VS Code and choose "Reopen in Container". The devcontain
 
 ### Docker Compose
 
+For a new clone, create the local environment file before using Compose:
+
+```bash
+cp .env.example .env
+```
+
+Fill in the Grafana Cloud values in `.env` before streaming metrics. Do not overwrite an existing `.env`.
+
 Use the included `docker-compose.yml` to run k6 tests without installing k6 locally:
 
 ```bash
@@ -213,6 +221,70 @@ Thresholds are defined in scenarios:
 
 - HTTP request duration: p(95) < 500ms, p(99) < 1000ms
 - Error rate: < 1%
+
+## Grafana Cloud Metrics
+
+The `experimental-prometheus-rw` k6 output streams test metrics to Grafana Cloud Metrics while a test runs. It sends metrics, not log lines; this setup does not send `console.log()` output to Grafana Loki. The remote-write output is experimental, so use a current k6 version that supports it.
+
+### Configure Grafana Cloud
+
+1. In the Grafana Cloud Portal, open your stack and select **Details**.
+2. In the **Metrics / Prometheus** section, copy the remote-write endpoint and instance ID. The endpoint ends in `/api/prom/push`; the instance ID is the username.
+3. Create a Cloud Access Policy with the `metrics:write` scope and create a token for it. Use the token as the password.
+4. Create `.env` from `.env.example` if you have not already, then set:
+   - `K6_PROMETHEUS_RW_SERVER_URL` to the remote-write endpoint.
+   - `K6_PROMETHEUS_RW_USERNAME` to the instance ID.
+   - `K6_PROMETHEUS_RW_PASSWORD` to the access-policy token.
+
+The `.env` file is ignored by Git. Never commit or share the token. See the [Grafana Cloud Prometheus documentation](https://grafana.com/docs/grafana-cloud/send-data/metrics/metrics-prometheus/) and [k6 Prometheus remote-write documentation](https://grafana.com/docs/k6/latest/results-output/real-time/prometheus-remote-write/).
+
+### Run tests with remote write
+
+Docker Compose reads `.env` into the k6 container. Include the output option on **each** run that should stream metrics:
+
+```bash
+docker compose run --rm k6 run -o experimental-prometheus-rw tests/smoke/smoke_test.js
+docker compose run --rm k6 run -o experimental-prometheus-rw tests/load/load_test.js
+```
+
+If running k6 directly in Bash, load `.env` into the current terminal and run the test:
+
+```bash
+while IFS='=' read -r name value; do
+  export "$name=$value"
+done < .env
+
+k6 run -o experimental-prometheus-rw tests/smoke/smoke_test.js
+```
+
+Replace the test path with `tests/load/load_test.js` or another script as needed. The environment variables remain set only in that terminal session.
+
+### Stream metrics from GitHub Actions
+
+The performance-test workflow sends smoke-test metrics to Grafana when its repository secrets are configured:
+
+1. In GitHub, open **Settings → Secrets and variables → Actions**.
+2. Add these repository secrets using the same values as in `.env`:
+   - `K6_PROMETHEUS_RW_SERVER_URL`
+   - `K6_PROMETHEUS_RW_USERNAME`
+   - `K6_PROMETHEUS_RW_PASSWORD`
+3. Push a commit to `main` or `develop` to trigger the workflow. The smoke-test run will include the remote-write output and continue uploading its JSON result artifact.
+
+If all three secrets are unset, the workflow runs as before without Grafana output. If only some are set on a push, the smoke-test step fails with a configuration message. Pull-request runs do not receive the Grafana secrets and do not send metrics. The currently enabled workflow step streams the smoke test; add the same output and secret environment to any load or stress steps you enable.
+
+### View metrics in Grafana
+
+1. Open **Explore** and select your Grafana Cloud **Prometheus** data source, not Logs/Loki.
+2. Set the time range to **Last 15 minutes** and query:
+
+   ```promql
+   k6_http_reqs_total
+   ```
+
+3. To add a dashboard, go to **Dashboards → New → Import**, enter dashboard ID [19665](https://grafana.com/grafana/dashboards/19665-k6-prometheus/), and select your Cloud Prometheus data source.
+4. Use the dashboard refresh menu to select a 5-second or 10-second refresh interval while a test is running.
+
+Some panels can show **No data** if the selected time range has no samples for the panel's query. Confirm ingestion in Explore first.
 
 ## Extending the Framework
 

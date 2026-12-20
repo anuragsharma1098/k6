@@ -24,7 +24,22 @@ jobs:
         sudo apt install -y k6
 
     - name: Run smoke tests
-      run: k6 run --out json=results/smoke_test_results.json tests/smoke/smoke_test.js
+      env:
+        K6_PROMETHEUS_RW_SERVER_URL: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_SERVER_URL || '' }}
+        K6_PROMETHEUS_RW_USERNAME: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_USERNAME || '' }}
+        K6_PROMETHEUS_RW_PASSWORD: ${{ github.event_name == 'push' && secrets.K6_PROMETHEUS_RW_PASSWORD || '' }}
+        K6_PROMETHEUS_RW_LABELS: project=k6-repo,environment=ci
+        K6_PROMETHEUS_RW_TREND_STATS: p(95),p(99)
+      run: |
+        args=(run --out json=results/smoke_test_results.json)
+        if [[ -n "$K6_PROMETHEUS_RW_SERVER_URL" || -n "$K6_PROMETHEUS_RW_USERNAME" || -n "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
+          if [[ -z "$K6_PROMETHEUS_RW_SERVER_URL" || -z "$K6_PROMETHEUS_RW_USERNAME" || -z "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
+            echo "Configure all three Grafana Cloud Actions secrets, or leave all three unset." >&2
+            exit 1
+          fi
+          args+=(--out experimental-prometheus-rw)
+        fi
+        k6 "${args[@]}" tests/smoke/smoke_test.js
 
     # - name: Run load tests
     #   run: k6 run --out json=results/load_test_results.json tests/load/load_test.js

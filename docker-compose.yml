@@ -7,5 +7,7 @@ services:
     working_dir: /scripts
     volumes:
       - ./:/scripts:cached
+    env_file:
+      - .env
     entrypoint: ["k6"]
     command: ["run", "tests/test1.js"]

@@ -1,8 +1,8 @@
 {
-  "baseUrl": "https://test.k6.io",
+  "baseUrl": "https://quickpizza.grafana.com",
   "endpoints": {
     "login": "/auth/login",
-    "todos": "/public/crocodiles/",
+    "todos": "/api/quotes",
     "ping": "/"  
   },
   "defaultToken": "",

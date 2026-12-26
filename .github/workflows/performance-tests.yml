@@ -14,6 +14,7 @@ on:
         options:
           - smoke
           - load
+          - stress
         default: smoke
 
 jobs:
@@ -38,8 +39,7 @@ jobs:
         K6_PROMETHEUS_RW_SERVER_URL: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_SERVER_URL || '' }}
         K6_PROMETHEUS_RW_USERNAME: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_USERNAME || '' }}
         K6_PROMETHEUS_RW_PASSWORD: ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))) && secrets.K6_PROMETHEUS_RW_PASSWORD || '' }}
-        K6_PROMETHEUS_RW_LABELS: project=k6-repo,environment=ci,test_suite=${{ github.event_name == 'workflow_dispatch' && inputs.test_suite || 'smoke' }}
-        K6_PROMETHEUS_RW_TREND_STATS: p(95),p(99)
+        K6_PROMETHEUS_RW_TREND_STATS: avg,min,med,max,p(90),p(95),p(99),count,sum
       run: |
         case "$K6_TEST_SUITE" in
           smoke)
@@ -50,13 +50,24 @@ jobs:
             test_script=tests/load/load_test.js
             result_file=results/load_test_results.json
             ;;
+          stress)
+            test_script=tests/stress/stress_test.js
+            result_file=results/stress_test_results.json
+            ;;
           *)
             echo "Unsupported test suite: $K6_TEST_SUITE" >&2
             exit 1
             ;;
         esac
 
-        args=(run --out "json=$result_file")
+        args=(
+          run
+          --out "json=$result_file"
+          --tag project=k6-repo
+          --tag environment=ci
+          --tag "test_suite=$K6_TEST_SUITE"
+          --tag "testid=$K6_TEST_SUITE-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+        )
         if [[ -n "$K6_PROMETHEUS_RW_SERVER_URL" || -n "$K6_PROMETHEUS_RW_USERNAME" || -n "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
           if [[ -z "$K6_PROMETHEUS_RW_SERVER_URL" || -z "$K6_PROMETHEUS_RW_USERNAME" || -z "$K6_PROMETHEUS_RW_PASSWORD" ]]; then
             echo "Configure all three Grafana Cloud Actions secrets, or leave all three unset." >&2
@@ -65,12 +76,6 @@ jobs:
           args+=(--out experimental-prometheus-rw)
         fi
         k6 "${args[@]}" "$test_script"
-
-    # - name: Run load tests
-    #   run: k6 run --out json=results/load_test_results.json tests/load/load_test.js
-
-    # - name: Run stress tests
-    #   run: k6 run --out json=results/stress_test_results.json tests/stress/stress_test.js
 
     - name: Upload test results
       uses: actions/upload-artifact@v4

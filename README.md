@@ -106,10 +106,10 @@ The base URL is configured in `data/config.json`:
 
 ```json
 {
-  "baseUrl": "https://test.k6.io",
+  "baseUrl": "https://quickpizza.grafana.com",
   "endpoints": {
     "login": "/auth/login",
-    "todos": "/public/crocodiles/",
+    "todos": "/api/quotes",
     "ping": "/"
   },
   "defaultToken": "",
@@ -269,9 +269,9 @@ The performance-test workflow sends metrics to Grafana for pushes to `main` or `
    - `K6_PROMETHEUS_RW_USERNAME`
    - `K6_PROMETHEUS_RW_PASSWORD`
 3. Push a commit to `main` or `develop` to trigger the smoke test. The run will include the remote-write output and continue uploading its JSON result artifact.
-4. To choose a test manually, open **Actions → Performance Tests → Run workflow**, select `main` or `develop`, choose `smoke` or `load`, and click **Run workflow**. The workflow must first be merged into the repository's default branch for the manual-run button to appear.
+4. To choose a test manually, open **Actions → Performance Tests → Run workflow**, select `main` or `develop`, choose `smoke`, `load`, or `stress`, and click **Run workflow**. The workflow must first be merged into the repository's default branch for the manual-run button to appear.
 
-If all three secrets are unset, the workflow runs without Grafana output. If only some are set on a push or trusted-branch manual run, the test step fails with a configuration message. Pull-request runs do not receive the Grafana secrets and do not send metrics. Automatic runs execute the smoke test; manual runs can select smoke or load.
+If all three secrets are unset, the workflow runs without Grafana output. If only some are set on a push or trusted-branch manual run, the test step fails with a configuration message. Pull-request runs do not receive the Grafana secrets and do not send metrics. Automatic runs execute the smoke test; manual runs can select smoke, load, or stress.
 
 ### View metrics in Grafana
 
@@ -281,6 +281,21 @@ If all three secrets are unset, the workflow runs without Grafana output. If onl
    ```promql
    k6_http_reqs_total
    ```
+
+   Other useful queries (replace `load` with `smoke` or `stress`; the `test_suite` label is set by the GitHub Actions workflow):
+
+   | What | PromQL |
+   | --- | --- |
+   | Requests per second | `sum(rate(k6_http_reqs_total{test_suite="load"}[1m]))` |
+   | Average latency (seconds) | `k6_http_req_duration_avg{test_suite="load"}` |
+   | p95 / p99 latency (seconds) | `k6_http_req_duration_p95{test_suite="load"}`, `k6_http_req_duration_p99{test_suite="load"}` |
+   | Time to first byte, p95 (seconds) | `k6_http_req_waiting_p95{test_suite="load"}` |
+   | Failed request rate (0 to 1) | `k6_http_req_failed_rate{test_suite="load"}` |
+   | Check pass rate (0 to 1) | `k6_checks_rate{test_suite="load"}` |
+   | Active virtual users | `k6_vus{test_suite="load"}` |
+   | Data received (bytes/second) | `sum(rate(k6_data_received_total{test_suite="load"}[1m]))` |
+
+   Every latency metric is available as `_avg`, `_min`, `_med`, `_max`, `_p90`, `_p95`, `_p99`, `_count`, and `_sum`. In CI, the `testid` label (for example `load-42-1`) identifies a single run.
 
 3. To add a dashboard, go to **Dashboards → New → Import**, enter dashboard ID [19665](https://grafana.com/grafana/dashboards/19665-k6-prometheus/), and select your Cloud Prometheus data source.
 4. Use the dashboard refresh menu to select a 5-second or 10-second refresh interval while a test is running.
@@ -334,7 +349,7 @@ on:
 
 1. Checkout code
 2. Setup k6
-3. Run smoke, load, and stress tests
+3. Run the smoke test, or the suite selected for a manual run (smoke, load, or stress)
 4. Upload JSON result artifacts
 5. Comment on PRs with performance metrics
 
